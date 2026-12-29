@@ -61,7 +61,13 @@
     NSString *previous = CyanideLanguageOverride();
     if (previous == code || [previous isEqualToString:code]) return;
     // Keep the escape route readable in the language the user just left.
-    NSString *revert = CyanideLocalized(@"Revert");
+    __weak typeof(self) weakSelf = self;
+    UIAlertAction *revert = [UIAlertAction actionWithTitle:@"Revert"
+                                                style:UIAlertActionStyleCancel
+                                              handler:^(UIAlertAction *_) {
+        CyanideLanguageSetCode(previous);
+        [weakSelf.tableView reloadData];
+    }];
     CyanideLanguageSetCode(code);
     [self.tableView reloadData];
 
@@ -69,18 +75,12 @@
         alertControllerWithTitle:@"Language changed"
                          message:@"Restart Cyanide to apply the new language."
                   preferredStyle:UIAlertControllerStyleAlert];
-    __weak typeof(self) weakSelf = self;
     [notice addAction:[UIAlertAction actionWithTitle:@"OK"
                                                 style:UIAlertActionStyleDefault
                                               handler:^(UIAlertAction *_) {
         [weakSelf.navigationController popViewControllerAnimated:YES];
     }]];
-    [notice addAction:[UIAlertAction actionWithTitle:revert
-                                                style:UIAlertActionStyleCancel
-                                              handler:^(UIAlertAction *_) {
-        CyanideLanguageSetCode(previous);
-        [weakSelf.tableView reloadData];
-    }]];
+    [notice addAction:revert];
     [self presentViewController:notice animated:YES completion:nil];
 }
 
