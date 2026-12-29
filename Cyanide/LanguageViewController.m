@@ -36,8 +36,7 @@
     cell.detailTextLabel.text = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
-    NSString *stored = [[NSUserDefaults standardUserDefaults]
-                        stringForKey:CyanideLanguagePreferenceKey];
+    NSString *stored = CyanideLanguageOverride();
     if (indexPath.row == 0) {
         cell.textLabel.text = CyanideLocalized(@"Follow System");
         cell.detailTextLabel.text = CyanideLanguageNativeName(CyanideLanguageSystemCode());
@@ -59,6 +58,10 @@
     NSString *code = nil;
     if (indexPath.row > 0) code = self.languages[indexPath.row - 1];
 
+    NSString *previous = CyanideLanguageOverride();
+    if (previous == code || [previous isEqualToString:code]) return;
+    // Keep the escape route readable in the language the user just left.
+    NSString *revert = CyanideLocalized(@"Revert");
     CyanideLanguageSetCode(code);
     [self.tableView reloadData];
 
@@ -71,6 +74,12 @@
                                                 style:UIAlertActionStyleDefault
                                               handler:^(UIAlertAction *_) {
         [weakSelf.navigationController popViewControllerAnimated:YES];
+    }]];
+    [notice addAction:[UIAlertAction actionWithTitle:revert
+                                                style:UIAlertActionStyleCancel
+                                              handler:^(UIAlertAction *_) {
+        CyanideLanguageSetCode(previous);
+        [weakSelf.tableView reloadData];
     }]];
     [self presentViewController:notice animated:YES completion:nil];
 }
