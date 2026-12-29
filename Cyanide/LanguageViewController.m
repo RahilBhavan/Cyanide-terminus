@@ -13,7 +13,8 @@
     [super viewDidLoad];
     self.title = CyanideLocalized(@"Language");
     self.tableView.backgroundColor = UIColor.systemGroupedBackgroundColor;
-    self.tableView.rowHeight = 48.0;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 48.0;
     [self.tableView registerClass:UITableViewCell.class
            forCellReuseIdentifier:@"language"];
 }
@@ -33,23 +34,23 @@
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"language"
                                                             forIndexPath:indexPath];
     cell.accessoryType = UITableViewCellAccessoryNone;
-    cell.detailTextLabel.text = nil;
+    UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
+    content.textProperties.numberOfLines = 0;
+    content.secondaryTextProperties.numberOfLines = 0;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
 
     NSString *stored = [[NSUserDefaults standardUserDefaults]
                         stringForKey:CyanideLanguagePreferenceKey];
     if (indexPath.row == 0) {
-        cell.textLabel.text = CyanideLocalized(@"Follow System");
-        cell.detailTextLabel.text = CyanideLanguageNativeName(CyanideLanguageSystemCode());
+        content.text = CyanideLocalized(@"Follow System");
+        content.secondaryText = CyanideLanguageNativeName(CyanideLanguageSystemCode());
         if (!stored.length) cell.accessoryType = UITableViewCellAccessoryCheckmark;
     } else {
         NSString *code = self.languages[indexPath.row - 1];
-        cell.textLabel.text = CyanideLanguageNativeName(code);
+        content.text = CyanideLanguageNativeName(code);
         if ([stored isEqualToString:code]) cell.accessoryType = UITableViewCellAccessoryCheckmark;
     }
-    cell.textLabel.font = [UIFont systemFontOfSize:17.0];
-    cell.textLabel.textColor = UIColor.labelColor;
-    cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    cell.contentConfiguration = content;
     return cell;
 }
 
