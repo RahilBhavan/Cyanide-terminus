@@ -67,7 +67,9 @@
         forControlEvents:UIControlEventTouchUpInside];
 
         UILabel *hint = [UILabel new];
-        hint.text = @"Attach it to a \"Device profile request\" issue on "
+        hint.text = @"The report lists hardware details, software versions and support status. "
+                     "It excludes your device name, serial number and logs.\n\n"
+                     "Attach it to a \"Device profile request\" issue on "
                      "GitHub so offsets for this device can be prepared.";
         hint.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
         hint.adjustsFontForContentSizeCategory = YES;
