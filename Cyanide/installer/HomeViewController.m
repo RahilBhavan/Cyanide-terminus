@@ -28,7 +28,10 @@ static const BOOL kHomeToolsAvailable = NO;
 @property (nonatomic, weak) UIView *heroView;
 @property (nonatomic, weak) CAGradientLayer *heroGrad;
 @property (nonatomic, weak) UIStackView *quickRow;
-@property (nonatomic) CGFloat quickTitleWidth;   // widest title in quickRow
+@property (nonatomic, weak) UIView *getStartedCard;
+@property (nonatomic, strong) NSMutableArray<UILabel *> *quickLabels;
+@property (nonatomic, copy) UIContentSizeCategory measuredCategory;
+@property (nonatomic) CGFloat quickTitleWidth;
 @end
 
 @implementation HomeViewController
@@ -78,12 +81,13 @@ static const BOOL kHomeToolsAvailable = NO;
 
 - (void)buildContent
 {
-    for (UIView *v in self.stack.arrangedSubviews) [v removeFromSuperview];
     [self.stack addArrangedSubview:[self buildHero]];
     [self.stack addArrangedSubview:[self buildQuickActions]];
     [self.stack addArrangedSubview:[self buildTools]];
     [self.stack addArrangedSubview:[self buildWhatsNew]];
-    [self.stack addArrangedSubview:[self buildGetStarted]];
+    UIView *started = [self buildGetStarted];
+    self.getStartedCard = started;
+    [self.stack addArrangedSubview:started];
     [self.stack addArrangedSubview:[self buildCommunity]];
 }
 
@@ -91,7 +95,18 @@ static const BOOL kHomeToolsAvailable = NO;
 - (void)repoSourcesEnabledDidChange:(NSNotification *)note
 {
     if (!self.isViewLoaded) return;
-    [self buildContent];
+    UIStackView *oldRow = self.quickRow;
+    UIView *oldStarted = self.getStartedCard;
+    NSUInteger rowIndex = [self.stack.arrangedSubviews indexOfObjectIdenticalTo:oldRow];
+    NSUInteger startedIndex = [self.stack.arrangedSubviews indexOfObjectIdenticalTo:oldStarted];
+    if (rowIndex == NSNotFound || startedIndex == NSNotFound) return;
+
+    [oldRow removeFromSuperview];
+    [self.stack insertArrangedSubview:[self buildQuickActions] atIndex:rowIndex];
+    [oldStarted removeFromSuperview];
+    UIView *started = [self buildGetStarted];
+    self.getStartedCard = started;
+    [self.stack insertArrangedSubview:started atIndex:startedIndex];
 }
 
 - (void)viewWillAppear:(BOOL)animated
@@ -265,15 +280,21 @@ static const BOOL kHomeToolsAvailable = NO;
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
-    // Stack the two cards when a title wouldn't fit beside the other one, even
-    // slightly smaller. 98 is the card's icon, chevron and spacing.
-    CGFloat half = (self.view.bounds.size.width - kMargin * 2 - self.quickRow.spacing) / 2;
-    UILayoutConstraintAxis axis = half < 98.0 + self.quickTitleWidth * 0.8
-        ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
-    if (self.quickRow && self.quickRow.axis != axis) {
-        self.quickRow.axis = axis;
-        [self.view layoutIfNeeded];
+    // Measure unwrapped, localized titles at the current Dynamic Type size.
+    UIContentSizeCategory category = self.traitCollection.preferredContentSizeCategory;
+    if (![self.measuredCategory isEqualToString:category]) {
+        self.measuredCategory = category;
+        self.quickTitleWidth = 0;
+        for (UILabel *label in self.quickLabels) {
+            CGSize size = [label.text sizeWithAttributes:@{NSFontAttributeName: label.font}];
+            self.quickTitleWidth = MAX(self.quickTitleWidth, ceil(size.width));
+        }
     }
+    CGFloat half = (self.quickRow.bounds.size.width - self.quickRow.spacing) / 2;
+    // Reserve space for the icon, chevron, margins and gaps.
+    UILayoutConstraintAxis axis = half < 100.0 + self.quickTitleWidth
+        ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
+    if (self.quickRow.axis != axis) self.quickRow.axis = axis;
     if (self.heroGrad && self.heroView) {
         self.heroGrad.frame = self.heroView.bounds;
     }
@@ -288,7 +309,8 @@ static const BOOL kHomeToolsAvailable = NO;
     row.spacing = 12.0;
     row.distribution = UIStackViewDistributionFillEqually;
     self.quickRow = row;
-    self.quickTitleWidth = 0;
+    self.measuredCategory = nil;
+    self.quickLabels = [NSMutableArray arrayWithCapacity:2];
 
     [row addArrangedSubview:[self actionCard:@"Packages"
                                        icon:@"shippingbox.fill"
@@ -333,11 +355,12 @@ static const BOOL kHomeToolsAvailable = NO;
     UILabel *lbl = [[UILabel alloc] init];
     lbl.translatesAutoresizingMaskIntoConstraints = NO;
     lbl.text = title;
-    lbl.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    lbl.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+        scaledFontForFont:[UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold]];
+    lbl.adjustsFontForContentSizeCategory = YES;
     lbl.textColor = UIColor.labelColor;
-    self.quickTitleWidth = MAX(self.quickTitleWidth, lbl.intrinsicContentSize.width);
-    lbl.adjustsFontSizeToFitWidth = YES;   // one word: smaller reads better than split
-    lbl.minimumScaleFactor = 0.7;
+    lbl.numberOfLines = 0;
+    [self.quickLabels addObject:lbl];
     [lbl setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     [card addSubview:lbl];
 
@@ -351,7 +374,8 @@ static const BOOL kHomeToolsAvailable = NO;
     [card addSubview:chev];
 
     [NSLayoutConstraint activateConstraints:@[
-        [card.heightAnchor constraintEqualToConstant:64.0],
+        [card.heightAnchor constraintGreaterThanOrEqualToConstant:64.0],
+        [lbl.topAnchor constraintGreaterThanOrEqualToAnchor:card.topAnchor constant:12.0],
         [iconCircle.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
         [iconCircle.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
         [iconCircle.widthAnchor constraintEqualToConstant:40.0],
@@ -367,12 +391,9 @@ static const BOOL kHomeToolsAvailable = NO;
 
     UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
     tap.translatesAutoresizingMaskIntoConstraints = NO;
-    [tap addAction:[UIAction actionWithHandler:^(UIAction *_) {
-        #pragma clang diagnostic push
-        #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-        [self performSelector:sel];
-        #pragma clang diagnostic pop
-    }] forControlEvents:UIControlEventTouchUpInside];
+    tap.accessibilityLabel = lbl.text;
+    lbl.isAccessibilityElement = NO;
+    [tap addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     [card addSubview:tap];
     [NSLayoutConstraint activateConstraints:@[
         [tap.topAnchor constraintEqualToAnchor:card.topAnchor],
@@ -558,14 +579,18 @@ static const BOOL kHomeToolsAvailable = NO;
     UILabel *t = [[UILabel alloc] init];
     t.translatesAutoresizingMaskIntoConstraints = NO;
     t.text = title;
-    t.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
+    t.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleCallout]
+        scaledFontForFont:[UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold]];
+    t.adjustsFontForContentSizeCategory = YES;
     t.textColor = UIColor.labelColor;
     t.numberOfLines = 0;
 
     UILabel *d = [[UILabel alloc] init];
     d.translatesAutoresizingMaskIntoConstraints = NO;
     d.text = sub;
-    d.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular];
+    d.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleFootnote]
+        scaledFontForFont:[UIFont systemFontOfSize:13.0 weight:UIFontWeightRegular]];
+    d.adjustsFontForContentSizeCategory = YES;
     d.textColor = UIColor.secondaryLabelColor;
     d.numberOfLines = 0;
 
@@ -603,12 +628,11 @@ static const BOOL kHomeToolsAvailable = NO;
 
     UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
     tap.translatesAutoresizingMaskIntoConstraints = NO;
-    [tap addAction:[UIAction actionWithHandler:^(UIAction *_) {
-        #pragma clang diagnostic push
-        #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
-        [self performSelector:sel];
-        #pragma clang diagnostic pop
-    }] forControlEvents:UIControlEventTouchUpInside];
+    tap.accessibilityLabel = t.text;
+    t.isAccessibilityElement = NO;
+    tap.accessibilityValue = d.text;
+    d.isAccessibilityElement = NO;
+    [tap addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
     [btn addSubview:tap];
     [NSLayoutConstraint activateConstraints:@[
         [tap.topAnchor constraintEqualToAnchor:btn.topAnchor],
@@ -757,8 +781,11 @@ static const BOOL kHomeToolsAvailable = NO;
     UILabel *lbl = [[UILabel alloc] init];
     lbl.translatesAutoresizingMaskIntoConstraints = NO;
     lbl.text = title;
-    lbl.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular];
+    lbl.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+        scaledFontForFont:[UIFont systemFontOfSize:15.0 weight:UIFontWeightRegular]];
+    lbl.adjustsFontForContentSizeCategory = YES;
     lbl.textColor = UIColor.labelColor;
+    lbl.numberOfLines = 0;
     [cell addSubview:lbl];
 
     UIImageView *chev = [[UIImageView alloc] initWithImage:
@@ -769,7 +796,9 @@ static const BOOL kHomeToolsAvailable = NO;
     [cell addSubview:chev];
 
     [NSLayoutConstraint activateConstraints:@[
-        [cell.heightAnchor  constraintEqualToConstant:48.0],
+        [cell.heightAnchor constraintGreaterThanOrEqualToConstant:48.0],
+        [lbl.topAnchor constraintGreaterThanOrEqualToAnchor:cell.topAnchor constant:10.0],
+        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:chev.leadingAnchor constant:-8.0],
         [dot.leadingAnchor  constraintEqualToAnchor:cell.leadingAnchor],
         [dot.centerYAnchor  constraintEqualToAnchor:cell.centerYAnchor],
         [dot.widthAnchor    constraintEqualToConstant:28.0],
@@ -797,6 +826,8 @@ static const BOOL kHomeToolsAvailable = NO;
 
     UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
     tap.translatesAutoresizingMaskIntoConstraints = NO;
+    tap.accessibilityLabel = lbl.text;
+    lbl.isAccessibilityElement = NO;
     __weak typeof(self) ws = self;
     [tap addAction:[UIAction actionWithHandler:^(UIAction *_) { [ws openURLString:url]; }] forControlEvents:UIControlEventTouchUpInside];
     [cell addSubview:tap];
